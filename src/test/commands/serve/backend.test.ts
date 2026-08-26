@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startBackendServer, type RunningServer } from "../../../serve/backend-server";
+import {
+  isAllowedHost, isAllowedOrigin, startBackendServer, type RunningServer,
+} from "../../../serve/backend-server";
 import { DEFAULT_KEY, resolveIModelKey } from "../../../serve/open-for-serve";
 import { readServerRecord, serverRecordPath, stopServerProcess } from "../../../serve/server-process";
 import { closeCacheDb, getCacheDb } from "../../../cache/cache-db";
@@ -160,10 +162,71 @@ describe("imod serve backend", () => {
     expect(response.status).toBeLessThan(500);
   });
 
+  it("refuses a request from a page that is not on localhost", async () => {
+    const { url } = await start(briefcase.fileName);
+
+    // The attack this closes: a page the user is visiting asks for a local file by path.
+    const response = await fetch(`${url}/open`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Origin": "https://evil.example" },
+      body: JSON.stringify({ key: briefcase.fileName }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("answers a page served from localhost, echoing its origin rather than a wildcard", async () => {
+    const { url } = await start(briefcase.fileName);
+    const response = await fetch(`${url}/imodels`, { headers: { "Origin": "http://localhost:8080" } });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:8080");
+  });
+
+  it("refuses a preflight from a remote page, so the real request is never sent", async () => {
+    const { url } = await start();
+    const response = await fetch(`${url}/open`, {
+      method: "OPTIONS",
+      headers: { "Origin": "https://evil.example", "Access-Control-Request-Method": "POST" },
+    });
+
+    expect(response.status).toBe(403);
+  });
+
   it("reports the port it actually bound", async () => {
     const running = await start();
     expect(running.port).toBeGreaterThan(0);
     expect(running.url).toBe(`http://127.0.0.1:${running.port}`);
+  });
+});
+
+describe("origin and host guard", () => {
+  it("allows a page served from any loopback port, since the console's port is configurable", () => {
+    expect(isAllowedOrigin("http://localhost:8080")).toBe(true);
+    expect(isAllowedOrigin("http://127.0.0.1:8080")).toBe(true);
+    expect(isAllowedOrigin("http://127.0.0.1")).toBe(true);
+    expect(isAllowedOrigin("https://localhost:9999")).toBe(true);
+    expect(isAllowedOrigin("http://[::1]:8080")).toBe(true);
+  });
+
+  it("rejects a remote page, which is the whole point", () => {
+    expect(isAllowedOrigin("https://evil.example")).toBe(false);
+    expect(isAllowedOrigin("http://localhost.evil.example")).toBe(false);
+    expect(isAllowedOrigin("http://127.0.0.1.evil.example")).toBe(false);
+    expect(isAllowedOrigin("null")).toBe(false);
+  });
+
+  it("allows a request with no Origin, which is not something a page can arrange", () => {
+    // curl, and imod's own health checks. A browser always sends Origin cross-origin.
+    expect(isAllowedOrigin(undefined)).toBe(true);
+  });
+
+  it("rejects a Host that is not loopback, which is how DNS rebinding arrives", () => {
+    expect(isAllowedHost("127.0.0.1:3001")).toBe(true);
+    expect(isAllowedHost("localhost:3001")).toBe(true);
+    expect(isAllowedHost("rebind.evil.example:3001")).toBe(false);
+    expect(isAllowedHost(undefined)).toBe(false);
   });
 });
 

@@ -37,13 +37,44 @@ export interface OpenIModelResponse {
   connectionProps: unknown;
 }
 
+/** Loopback origins, at any port: the console's port is configurable, so it cannot be pinned. */
+const LOOPBACK_ORIGIN = /^https?:\/\/(127\.0\.0\.1|\[::1\]|localhost)(:\d+)?$/;
+const LOOPBACK_HOST = /^(127\.0\.0\.1|\[::1\]|localhost)(:\d+)?$/;
+
+/**
+ * Whether a request's `Origin` may talk to this server.
+ *
+ * Binding to 127.0.0.1 keeps other machines out but does nothing about the browser on this
+ * one: any page the user visits can reach a loopback port, and `/open` will open any path it
+ * is given. So a browser request has to come from a loopback page.
+ *
+ * A missing Origin is allowed. Browsers always send one on a cross-origin request -- which is
+ * the case this exists to stop -- so its absence means a non-browser client such as curl or
+ * another imod command, neither of which a hostile page can arrange.
+ */
+export function isAllowedOrigin(origin: string | undefined): boolean {
+  return origin === undefined || LOOPBACK_ORIGIN.test(origin);
+}
+
+/**
+ * Whether a request's `Host` may talk to this server.
+ *
+ * Guards DNS rebinding, where a name the attacker controls is pointed at 127.0.0.1 so their
+ * page becomes same-origin with this server. Such a request carries that name in Host rather
+ * than a loopback address.
+ */
+export function isAllowedHost(host: string | undefined): boolean {
+  return host !== undefined && LOOPBACK_HOST.test(host);
+}
+
 /**
  * An iTwin.js RPC backend for local use.
  *
- * No authorization is checked anywhere: the server is meant to be reachable only from
- * localhost, and the iModels it serves are local files that never involve the hub. The
- * backend does not validate tokens in any case -- it passes whatever arrives in the
- * Authorization header straight through, and a locally opened iModel ignores it.
+ * No authorization is checked: the iModels it serves are local files that never involve the
+ * hub, and the backend does not validate tokens in any case -- it passes whatever arrives in
+ * the Authorization header straight through, and a locally opened iModel ignores it. What is
+ * checked is where the request came from, because `/open` will open any path on this machine
+ * and a page in the user's browser can reach a loopback port. See {@link isAllowedOrigin}.
  */
 export async function startBackendServer(args: BackendServerArgs = {}): Promise<RunningServer> {
   await startIModelHost(noopAuthClient);
@@ -62,13 +93,24 @@ export async function startBackendServer(args: BackendServerArgs = {}): Promise<
   const opened = new Map<string, string>();
 
   const app = express();
-  app.use(express.text());
-  app.use(express.json());
 
+  // Ahead of the body parsers, so a rejected request never has its body read.
   app.all(/.*/, (req, res, next) => {
-    res.header("Access-Control-Allow-Origin", BentleyCloudRpcConfiguration.accessControl.allowOrigin);
+    const origin = req.headers.origin;
+    if (!isAllowedOrigin(origin) || !isAllowedHost(req.headers.host)) {
+      res.status(403).json({
+        error: "This server only answers pages served from localhost.",
+      });
+      return;
+    }
+
+    // Echoed rather than "*", which would hand the response to any origin that asked.
+    if (origin !== undefined)
+      res.header("Access-Control-Allow-Origin", origin);
+    res.header("Vary", "Origin");
     res.header("Access-Control-Allow-Methods", BentleyCloudRpcConfiguration.accessControl.allowMethods);
     res.header("Access-Control-Allow-Headers", BentleyCloudRpcConfiguration.accessControl.allowHeaders);
+
     // The console is served from a different port, and RPC sends custom X- headers, so every
     // call is preceded by a preflight. Answering it here stops it falling through to the RPC
     // catch-all, which would reject it.
@@ -78,6 +120,9 @@ export async function startBackendServer(args: BackendServerArgs = {}): Promise<
     }
     next();
   });
+
+  app.use(express.text());
+  app.use(express.json());
 
   /** Identifies this server to `imod serve`, and lets the console check it is reachable. */
   app.get("/health", (_req, res) => {
