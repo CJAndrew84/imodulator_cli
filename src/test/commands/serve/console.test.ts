@@ -52,7 +52,7 @@ describe("imod serve console", () => {
     const fake = await startFakeBackend();
     try {
       const { url } = await start("/tmp/some.bim");
-      const config = await (await fetch(`${url}/config.json`)).json();
+      const config = await (await fetch(`${url}/config.json`)).json() as { backendRunning: boolean; backendUrl?: string };
       expect(config).toEqual({
         backendUrl: fake.url,
         backendRunning: true,
@@ -69,7 +69,7 @@ describe("imod serve console", () => {
       JSON.stringify({ kind: "backend", pid: process.pid, port: 1, url: "http://127.0.0.1:1", startedAt: "", logFile: "" }),
     );
     const { url } = await start();
-    const config = await (await fetch(`${url}/config.json`)).json();
+    const config = await (await fetch(`${url}/config.json`)).json() as { backendRunning: boolean; backendUrl?: string };
     expect(config.backendRunning).toBe(false);
   });
 });

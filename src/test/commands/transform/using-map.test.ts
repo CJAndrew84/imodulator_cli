@@ -87,7 +87,7 @@ async function registeredBriefcase(name: string, count: number): Promise<TestBri
         placement: { origin: [0, 0, i], angles: {} },
         geom: boxGeom(),
       };
-      (props as Record<string, unknown>).banana = "b";
+      (props as unknown as Record<string, unknown>).banana = "b";
       db.elements.insertElement(props);
     }
     db.saveChanges();

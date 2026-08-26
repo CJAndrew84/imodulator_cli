@@ -34,7 +34,7 @@ describe.runIf(built)("imod serve console", () => {
     expect(backend).toBeDefined();
     // The browser is told where it is, which is the whole point of starting it.
     const console = readServerRecord("console")!;
-    const config = await (await fetch(`${console.url}/config.json`)).json();
+    const config = await (await fetch(`${console.url}/config.json`)).json() as { backendRunning: boolean; backendUrl?: string };
     expect(config.backendRunning).toBe(true);
     expect(config.backendUrl).toBe(backend!.url);
   });

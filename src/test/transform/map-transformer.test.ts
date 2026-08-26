@@ -109,8 +109,8 @@ async function seed(name: string, count: number, values: { banana?: string; shar
         placement: { origin: [0, 0, i], angles: {} },
         geom: boxGeom(),
       };
-      (props as Record<string, unknown>).banana = values.banana;
-      (props as Record<string, unknown>).shared = values.shared;
+      (props as unknown as Record<string, unknown>).banana = values.banana;
+      (props as unknown as Record<string, unknown>).shared = values.shared;
       db.elements.insertElement(props);
     }
     db.saveChanges();
@@ -142,8 +142,8 @@ async function seedWithInbound(name: string): Promise<SeededWithRefs> {
       model: modelId, category: categoryId, code: Code.createEmpty(),
       placement: { origin: [0, 0, 0], angles: {} }, geom: boxGeom(),
     };
-    (src as Record<string, unknown>).banana = "b";
-    (src as Record<string, unknown>).shared = "s";
+    (src as unknown as Record<string, unknown>).banana = "b";
+    (src as unknown as Record<string, unknown>).shared = "s";
     sourceId = db.elements.insertElement(src);
 
     const ref: PhysicalElementProps = {
@@ -151,7 +151,7 @@ async function seedWithInbound(name: string): Promise<SeededWithRefs> {
       model: modelId, category: categoryId, code: Code.createEmpty(),
       placement: { origin: [0, 0, 1], angles: {} }, geom: boxGeom(),
     };
-    (ref as Record<string, unknown>).sourceRef = { id: sourceId, relClassName: "TransformTest:ReferrerRefersToSource" };
+    (ref as unknown as Record<string, unknown>).sourceRef = { id: sourceId, relClassName: "TransformTest:ReferrerRefersToSource" };
     referrerId = db.elements.insertElement(ref);
 
     db.relationships.insertInstance({

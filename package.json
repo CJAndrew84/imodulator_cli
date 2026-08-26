@@ -17,6 +17,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:web": "vite build",
+    "lint": "npm run lint:src && npm run lint:test && npm run lint:web",
+    "lint:src": "tsc --noEmit",
+    "lint:test": "tsc --noEmit -p tsconfig.test.json",
     "lint:web": "tsc -p tsconfig.web.json",
     "sync:ecsql-help": "node scripts/sync-ecsql-help.mjs"
   },

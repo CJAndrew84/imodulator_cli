@@ -1,0 +1,17 @@
+{
+  // Type checks the test tier, which tsconfig.json excludes and vitest transpiles without
+  // checking -- so without this nothing checks it at all. Test files import a few DOM-free
+  // modules out of web/src; those are followed and checked through the imports rather than
+  // listed here, which keeps the Vite-specific imports in the console's UI modules out of it.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Nothing is emitted, so rootDir only decides whether an import reaching outside src is an
+    // error. Tests legitimately reach into web/ and build/, so it is widened to the repo root.
+    "rootDir": ".",
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

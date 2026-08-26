@@ -120,7 +120,7 @@ describe("imod serve backend", () => {
 
     expect(defaultIModel).toEqual({ key: DEFAULT_KEY, filePath: servedPath });
 
-    const listed = await (await fetch(`${url}/imodels`)).json();
+    const listed = await (await fetch(`${url}/imodels`)).json() as { open: { key: string; filePath: string }[] };
     expect(listed.open).toContainEqual({ key: DEFAULT_KEY, filePath: servedPath });
 
     // A client that knows only the default key can still reach it.
@@ -177,8 +177,11 @@ describe("server record and --stop", () => {
   it("clears a stale record instead of killing whatever owns that pid now", async () => {
     // A process id that exists but is certainly not our server: this test runner.
     writeFileSync(
-      serverRecordPath(),
+      serverRecordPath("backend"),
       JSON.stringify({
+        // `kind` matters: isServerAlive proves identity by asking /health and comparing it,
+        // so a record without one would never exercise that check.
+        kind: "backend",
         pid: process.pid,
         port: 1,
         url: "http://127.0.0.1:1",
@@ -187,11 +190,11 @@ describe("server record and --stop", () => {
       }),
     );
 
-    const result = await stopServerProcess();
+    const result = await stopServerProcess("backend");
 
     expect(result.stopped).toBe(false);
     expect(result.staleRecord).toBe(true);
     // The record is gone and this process is still very much alive.
-    expect(readServerRecord()).toBeUndefined();
+    expect(readServerRecord("backend")).toBeUndefined();
   });
 });

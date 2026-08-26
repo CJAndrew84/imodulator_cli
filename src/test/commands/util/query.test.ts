@@ -64,6 +64,7 @@ describe("imod util query", () => {
   it("formatQueryStats renders the key metrics for the console", () => {
     const stats: QueryStats = {
       backendCpuTime: 5019,
+      prepareTime: 1,
       backendTotalTime: 5,
       backendMemUsed: 97,
       backendRowsReturned: 6,

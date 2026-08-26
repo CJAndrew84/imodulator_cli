@@ -18,6 +18,7 @@ import {
   SubCategoryAppearance,
   type ElementGeometryDataEntry,
   type ElementGeometryInfo,
+  type GeometryPartProps,
   type GeometryStreamProps,
   type PhysicalElementProps,
 } from "@itwin/core-common";
@@ -316,12 +317,13 @@ describe("imod util partinate", () => {
 describe("imod util partinate skip conditions", () => {
   it("skips an element whose stream references a GeometryPart (parts cannot nest)", async () => {
     const { briefcase, elementId, blobSize } = await seedElement("skip-part-ref", ({ db }) => {
-      const partId = db.elements.insertElement({
+      const partProps: GeometryPartProps = {
         classFullName: "BisCore:GeometryPart",
         model: IModel.dictionaryId,
         code: Code.createEmpty(),
         geom: buildBoxGeometry(1),
-      });
+      };
+      const partId = db.elements.insertElement(partProps);
       const builder = new GeometryStreamBuilder();
       builder.appendGeometryPart3d(partId);
       return appendBoxes(builder, 1000).geometryStream;
