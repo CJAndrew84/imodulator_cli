@@ -2,6 +2,7 @@ import type { CommandModule } from "yargs";
 import * as fs from "node:fs";
 import { BriefcaseDb } from "@itwin/core-backend";
 import { startIModelHost } from "../../host/imodel-host";
+import { noopAuthClient } from "../../auth/noop-auth-client";
 import { getCacheDb } from "../../cache/cache-db";
 
 export interface ExportSchemasArgs {
@@ -15,7 +16,7 @@ export async function runExportSchemas(args: ExportSchemasArgs): Promise<string>
   if ((args.briefcaseId === undefined) === (args.changesetId === undefined))
     throw new Error("Provide exactly one of --briefcase-id or --changeset-id");
 
-  await startIModelHost();
+  await startIModelHost(noopAuthClient);
   const filePath = resolveLocalIModelFile(args);
   fs.mkdirSync(args.schemaPath, { recursive: true });
 

@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { BriefcaseDb, EditTxn, type IModelDb } from "@itwin/core-backend";
 import { DbResult, type Id64String } from "@itwin/core-bentley";
 import { startIModelHost } from "../../../host/imodel-host";
+import { noopAuthClient } from "../../../auth/noop-auth-client";
 
 /** Duplicate identities cleared per transaction. */
 const BATCH_SIZE = 5000;
@@ -216,7 +217,7 @@ export async function runCleanEsa(args: CleanEsaArgs): Promise<CleanEsaResult> {
   if (!fs.existsSync(args.imodelPath))
     throw new Error(`iModel file not found: ${args.imodelPath}`);
 
-  await startIModelHost();
+  await startIModelHost(noopAuthClient);
   const db = await BriefcaseDb.open({ fileName: args.imodelPath, readonly: args.dryRun === true });
 
   try {

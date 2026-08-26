@@ -31,6 +31,7 @@ export async function runMergeSchemaSet(args: MergeSchemaSetArgs): Promise<Merge
   });
 
   const aliasRegex = new RegExp(args.alias);
+  const matched: string[] = [];
 
   const allSchemas: Schema[] = [];
   const schemasToMerge: Schema[] = [];
@@ -38,20 +39,30 @@ export async function runMergeSchemaSet(args: MergeSchemaSetArgs): Promise<Merge
     const schema = await sourceSchemaContext.getSchema(new SchemaKey(schemaName));
     if (schema) {
       allSchemas.push(schema);
-      if (aliasRegex.test(schema.alias))
+      if (aliasRegex.test(schema.alias)) {
         schemasToMerge.push(schema);
+        matched.push(schema.name);
+      }
     }
   }
+
+  console.log(
+    `${matched.length} of ${allSchemas.length} schema(s) have an alias matching /${args.alias}/`
+    + `${matched.length > 0 ? `: ${matched.join(", ")}` : ""}.`,
+  );
+  if (schemasToMerge.length < 2)
+    console.log("Nothing to merge: at least two matching schemas are needed.");
 
   if (schemasToMerge.length > 1) {
     const targetSchemaContext = new SchemaContext();
     const targetLocater = new SchemaXmlFileLocater();
     targetLocater.addSchemaSearchPath(args.schemaPath);
     targetSchemaContext.addLocater(targetLocater);
-    const firstSchema = schemasToMerge.pop()!;
-    const targetSchema = await targetSchemaContext.getSchema(firstSchema.schemaKey);
+    // The one schema everything else is merged into; the rest are merged away.
+    const survivingSchema = schemasToMerge.pop()!;
+    const targetSchema = await targetSchemaContext.getSchema(survivingSchema.schemaKey);
     if (!targetSchema)
-      throw new Error(`Failed to retrieve target schema: ${firstSchema.schemaKey}`);
+      throw new Error(`Failed to retrieve target schema: ${survivingSchema.schemaKey}`);
 
     const merger = new SchemaMerger(targetSchemaContext);
     const mergedSources: Schema[] = [];
@@ -67,13 +78,17 @@ export async function runMergeSchemaSet(args: MergeSchemaSetArgs): Promise<Merge
       mergedSources.push(sourceSchema);
     }
 
+    fs.mkdirSync(args.outPath, { recursive: true });
+
+    // Only the schemas actually merged away are dropped from the output. A schema whose
+    // differences conflicted was not merged into the target, so it has to be written out as
+    // itself -- skipping it here is what silently lost it.
     for (const schema of allSchemas) {
-      if (schemasToMerge.find((s) => s.schemaKey.matches(schema.schemaKey)))
+      if (mergedSources.find((s) => s.schemaKey.matches(schema.schemaKey)))
         continue;
-      const targetSchema =await targetSchemaContext.getSchema(schema.schemaKey);
-      if (targetSchema) {
-        await SchemaXml.writeFile(targetSchema, path.join(args.outPath, `${targetSchema.fullName}.ecschema.xml`));
-      }
+      const outSchema = await targetSchemaContext.getSchema(schema.schemaKey);
+      if (outSchema)
+        await SchemaXml.writeFile(outSchema, path.join(args.outPath, `${outSchema.fullName}.ecschema.xml`));
     }
 
     if (args.genMapping)

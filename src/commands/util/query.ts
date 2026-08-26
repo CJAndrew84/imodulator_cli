@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { BriefcaseDb } from "@itwin/core-backend";
 import type { QueryStats } from "@itwin/core-common";
 import { startIModelHost } from "../../host/imodel-host";
+import { noopAuthClient } from "../../auth/noop-auth-client";
 import { _nativeDb } from "@itwin/core-backend/lib/cjs/internal/Symbols.js";
 
 
@@ -25,33 +26,53 @@ export async function runQuery(args: QueryArgs): Promise<QueryStats> {
   if (ecsql.length === 0)
     throw new Error(`Query file is empty: ${args.queryPath}`);
 
-  await startIModelHost();
+  await startIModelHost(noopAuthClient);
   const db = await BriefcaseDb.open({ fileName: args.imodelPath, readonly: true });
   const out = fs.createWriteStream(args.resultsPath, { encoding: "utf8" });
   db[_nativeDb].startProfiler();
+  let profiling = true;
+
+  // A started profiler has to be stopped on the way out however the query ends, and before the
+  // db closes underneath it.
+  const stopProfiler = (): string | undefined => {
+    if (!profiling)
+      return undefined;
+    profiling = false;
+    return db[_nativeDb].stopProfiler().fileName;
+  };
 
   try {
     const reader = db.createQueryReader(ecsql);
     const meta = await reader.getMetaData();
     const header = meta.map((m) => m.name);
-    out.write(`${header.map(toCsvCell).join(",")}\n`);
+    await writeLine(out, `${header.map(toCsvCell).join(",")}\n`);
 
     for await (const row of reader) {
       const values = row.toArray();
-      out.write(`${values.map(toCsvCell).join(",")}\n`);
+      await writeLine(out, `${values.map(toCsvCell).join(",")}\n`);
     }
 
-    let { fileName } = db[_nativeDb].stopProfiler();
-
-    console.log(`Query profiler output in ${fileName}`);
+    console.log(`Query profiler output in ${stopProfiler()}`);
 
     return reader.stats;
   } finally {
+    stopProfiler();
     db.close();
     await new Promise<void>((resolve, reject) => {
       out.end((err?: Error | null) => (err ? reject(err) : resolve()));
     });
   }
+}
+
+/**
+ * Write one line, waiting for the stream to drain when its buffer is full.
+ *
+ * Ignoring the return of `write` lets a query that returns millions of rows accumulate all of
+ * them in memory, which is exactly the size of file this tool exists for.
+ */
+async function writeLine(out: fs.WriteStream, line: string): Promise<void> {
+  if (!out.write(line))
+    await new Promise<void>((resolve) => out.once("drain", resolve));
 }
 
 function toCsvCell(value: unknown): string {
